@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ABE API System Flowchart - Zoom & Pan</title>
+<style>
+  body {
+    font-family: Arial;
+    background: #0b1220;
+    color: #e2e8f0;
+    margin: 0;
+    padding: 20px;
+    overflow: hidden;
+  }
+
+  h2 {
+    text-align: center;
+    margin-bottom: 10px;
+  }
+
+  .flowchart-container {
+    width: 100%;
+    height: 90vh;
+    border: 1px solid #334155;
+    background: #0f172a;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .flowchart {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2000px;
+    height: 2000px;
+    transform-origin: 0 0;
+  }
+
+  .box {
+    position: absolute;
+    background: #2563eb;
+    padding: 15px 25px;
+    border-radius: 8px;
+    text-align: center;
+    cursor: grab;
+    color: white;
+    font-weight: bold;
+    user-select: none;
+    transition: 0.2s;
+  }
+
+  .box.admin {
+    background: #f59e0b;
+  }
+
+  .box:hover {
+    background: #3b82f6;
+  }
+
+  svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    z-index: 0;
+  }
+
+  .note {
+    text-align: center;
+    font-size: 0.9em;
+    color: #9ca3af;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<h2>ABE API System Flowchart (Draggable + Zoom/Pan)</h2>
+
+<div class="flowchart-container" id="container">
+  <div class="flowchart" id="flowchart">
+    <!-- Boxes -->
+    <div class="box" id="login" style="top:20px; left:900px;">Login Page<br><small>POST /api/login</small></div>
+    <div class="box" id="dashboard" style="top:150px; left:100px;">User Dashboard</div>
+    <div class="box admin" id="adminDash" style="top:150px; left:1500px;">Admin Dashboard</div>
+    <div class="box" id="apiKey" style="top:300px; left:100px;">API Key / Encrypt / Decrypt<br><small>POST /api/generate, /api/encrypt, /api/decrypt</small></div>
+    <div class="box admin" id="createUser" style="top:300px; left:1500px;">Create User<br><small>POST /api/register</small></div>
+    <div class="box admin" id="resetPass" style="top:450px; left:1500px;">Reset Password<br><small>PATCH /api/reset-password/:id</small></div>
+    <div class="box admin" id="viewUsers" style="top:600px; left:1500px;">View Users<br><small>GET /api/admin/users</small></div>
+
+    <!-- SVG arrows -->
+    <svg id="arrows"></svg>
+  </div>
+</div>
+
+<p class="note">Blue = user actions | Orange = admin actions | Drag boxes or pan the canvas | Zoom with mouse wheel</p>
+
+<script>
+const flowchart = document.getElementById("flowchart");
+const svg = document.getElementById("arrows");
+
+// ================= SVG Arrow Setup =================
+const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+marker.setAttribute("id", "arrowhead");
+marker.setAttribute("markerWidth", "10");
+marker.setAttribute("markerHeight", "7");
+marker.setAttribute("refX", "0");
+marker.setAttribute("refY", "3.5");
+marker.setAttribute("orient", "auto");
+const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+polygon.setAttribute("points", "0 0, 10 3.5, 0 7");
+polygon.setAttribute("fill", "#e2e8f0");
+marker.appendChild(polygon);
+defs.appendChild(marker);
+svg.appendChild(defs);
+
+// ================= Connections =================
+const connections = [
+  ["login", "dashboard"],
+  ["login", "adminDash"],
+  ["dashboard", "apiKey"],
+  ["adminDash", "createUser"],
+  ["createUser", "resetPass"],
+  ["resetPass", "viewUsers"]
+];
+
+let lines = [];
+connections.forEach(([startId, endId]) => {
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+  line.setAttribute("stroke", "#e2e8f0");
+  line.setAttribute("stroke-width", "2");
+  line.setAttribute("marker-end", "url(#arrowhead)");
+  svg.appendChild(line);
+  lines.push({ line, startId, endId });
+});
+
+// ================= Update Lines =================
+function updateLines() {
+  lines.forEach(({ line, startId, endId }) => {
+    const startEl = document.getElementById(startId);
+    const endEl = document.getElementById(endId);
+    const parentRect = flowchart.getBoundingClientRect();
+    const rect1 = startEl.getBoundingClientRect();
+    const rect2 = endEl.getBoundingClientRect();
+    const startX = rect1.left + rect1.width/2 - parentRect.left;
+    const startY = rect1.bottom - parentRect.top;
+    const endX = rect2.left + rect2.width/2 - parentRect.left;
+    const endY = rect2.top - parentRect.top;
+    line.setAttribute("x1", startX);
+    line.setAttribute("y1", startY);
+    line.setAttribute("x2", endX);
+    line.setAttribute("y2", endY);
+  });
+}
+
+// ================= Box Drag =================
+let dragEl = null, offsetX = 0, offsetY = 0;
+function dragMouseDown(e) {
+  dragEl = e.target;
+  offsetX = e.clientX - dragEl.getBoundingClientRect().left;
+  offsetY = e.clientY - dragEl.getBoundingClientRect().top;
+  dragEl.style.cursor = "grabbing";
+  document.addEventListener("mousemove", dragMouseMove);
+  document.addEventListener("mouseup", dragMouseUp);
+}
+function dragMouseMove(e) {
+  if (!dragEl) return;
+  const parentRect = flowchart.getBoundingClientRect();
+  dragEl.style.left = (e.clientX - parentRect.left - offsetX) + "px";
+  dragEl.style.top = (e.clientY - parentRect.top - offsetY) + "px";
+  updateLines();
+}
+function dragMouseUp() {
+  if (dragEl) dragEl.style.cursor = "grab";
+  dragEl = null;
+  document.removeEventListener("mousemove", dragMouseMove);
+  document.removeEventListener("mouseup", dragMouseUp);
+}
+document.querySelectorAll(".box").forEach(box => box.addEventListener("mousedown", dragMouseDown));
+
+// ================= Zoom & Pan =================
+let scale = 1;
+let isPanning = false;
+let startX = 0, startY = 0;
+let panX = 0, panY = 0;
+
+const container = document.getElementById("container");
+
+container.addEventListener("wheel", e => {
+  e.preventDefault();
+  const delta = -e.deltaY * 0.001;
+  scale += delta;
+  scale = Math.min(Math.max(0.2, scale), 3);
+  flowchart.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  updateLines();
+});
+
+container.addEventListener("mousedown", e => {
+  if (e.target.classList.contains("box")) return; // skip box drag
+  isPanning = true;
+  startX = e.clientX - panX;
+  startY = e.clientY - panY;
+});
+
+container.addEventListener("mousemove", e => {
+  if (!isPanning) return;
+  panX = e.clientX - startX;
+  panY = e.clientY - startY;
+  flowchart.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  updateLines();
+});
+
+container.addEventListener("mouseup", () => isPanning = false);
+container.addEventListener("mouseleave", () => isPanning = false);
+
+// Initial render
+updateLines();
+</script>
+
+</body>
+</html>

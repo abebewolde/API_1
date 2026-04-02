@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ABE API System</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial;}
+body{background:#0b1220;color:#e2e8f0;height:100vh;display:flex;justify-content:center;align-items:center;}
+
+.container{width:100%;max-width:900px;}
+
+.hidden{display:none;}
+
+.card{
+background:#111827;
+padding:20px;
+border-radius:10px;
+margin-bottom:15px;
+}
+
+input,textarea{
+width:100%;
+padding:10px;
+margin:8px 0;
+border:none;
+border-radius:6px;
+background:#0b1220;
+color:white;
+}
+
+button{
+padding:10px;
+border:none;
+border-radius:6px;
+cursor:pointer;
+margin-top:5px;
+}
+
+.action{background:#38bdf8;color:black;}
+.logout{background:#ef4444;color:white;}
+.smallBtn{padding:5px 10px;margin-left:5px;}
+
+.box{
+background:#0b1220;
+padding:10px;
+margin-top:8px;
+border-radius:6px;
+word-break:break-all;
+}
+
+.nav{
+margin-bottom:10px;
+}
+.nav button{
+margin-right:5px;
+background:#1f2937;
+color:white;
+}
+
+.logo-container{
+text-align:center;
+margin-bottom:20px;
+}
+.logo-container img{
+max-width:150px;
+}
+
+.user-item{
+display:flex;
+justify-content:space-between;
+align-items:center;
+margin-bottom:5px;
+padding:5px 0;
+border-bottom:1px solid #1f2937;
+}
+.user-item button{
+padding:3px 8px;
+font-size:12px;
+margin-left:5px;
+border-radius:4px;
+}
+.permitBtn{background:#22c55e;color:black;}
+.blockBtn{background:#ef4444;color:white;}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <!-- LOGO -->
+  <div class="logo-container">
+    <img src="logo.png" alt="ABE API Logo">
+  </div>
+
+  <!-- LOGIN PAGE -->
+  <div id="loginPage">
+    <div class="card">
+      <h2>Login</h2>
+      <input id="email" placeholder="Email">
+      <input id="password" type="password" placeholder="Password">
+      <button class="action" onclick="login()">Login</button>
+      <p id="msg"></p>
+    </div>
+  </div>
+
+  <!-- APP (HIDDEN UNTIL LOGIN) -->
+  <div id="app" class="hidden">
+
+    <div class="nav">
+      <button onclick="show('dashboard')">Dashboard</button>
+      <button onclick="show('keys')">API Key</button>
+      <button id="adminBtn" class="hidden" onclick="show('admin')">Admin</button>
+      <button class="logout" onclick="logout()">Logout</button>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="dashboard" class="card">
+      <h3 id="status"></h3>
+    </div>
+
+    <!-- KEYS -->
+    <div id="keys" class="card hidden">
+      <h3>Generate API Key</h3>
+      <button class="action" onclick="generateKey()">Generate</button>
+
+      <div id="keyBox" class="box"></div>
+      <button class="smallBtn" onclick="copy('keyBox')">Copy</button>
+      <button class="smallBtn" onclick="clearBox('keyBox')">Clear</button>
+
+      <hr style="margin:15px 0;">
+
+      <h3>Encrypt</h3>
+      <textarea id="encInput"></textarea>
+      <button class="action" onclick="encrypt()">Encrypt</button>
+      <div id="encOut" class="box"></div>
+      <button class="smallBtn" onclick="copy('encOut')">Copy</button>
+
+      <button class="smallBtn" onclick="clearBox('encOut')">Clear</button>
+      <h3>Decrypt</h3>
+      <textarea id="decInput"></textarea>
+      <button class="action" onclick="decrypt()">Decrypt</button>
+      <div id="decOut" class="box"></div>
+      <button class="smallBtn" onclick="copy('decOut')">Copy</button>
+      <button class="smallBtn" onclick="clearBox('decOut')">Clear</button>
+    </div>
+
+    <!-- ADMIN -->
+    <div id="admin" class="card hidden">
+      <h3>Create User</h3>
+      <input id="newEmail" placeholder="Email">
+      <input id="newPass" placeholder="Password">
+      <button class="action" onclick="createUser()">Create</button>
+
+      <h3 style="margin-top:20px;">User List</h3>
+      <div id="userList" class="box"></div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+const API = "http://localhost:3000";
+let token="";
+let role="";
+let apiKey="";
+
+// ================= LOGIN =================
+async function login(){
+  const email=document.getElementById("email").value;
+  const password=document.getElementById("password").value;
+
+  const res=await fetch(API+"/api/login",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({email,password})
+  });
+
+  const data=await res.json();
+  document.getElementById("msg").innerText=data.message||"";
+
+  if(data.token){
+    token=data.token;
+    role=data.role;
+
+    document.getElementById("loginPage").classList.add("hidden");
+    document.getElementById("app").classList.remove("hidden");
+
+    document.getElementById("status").innerText="Logged in as "+data.email;
+
+    if(role==="admin"){
+      document.getElementById("adminBtn").classList.remove("hidden");
+      loadUsers();
+    }
+  }
+}
+
+// ================= NAV =================
+function show(id){
+  document.getElementById("dashboard").classList.add("hidden");
+  document.getElementById("keys").classList.add("hidden");
+  document.getElementById("admin").classList.add("hidden");
+
+  document.getElementById(id).classList.remove("hidden");
+}
+
+// ================= LOGOUT =================
+function logout(){
+  location.reload();
+}
+
+// ================= AUTH =================
+async function authFetch(url, body){
+  return fetch(API+url,{
+    method:"POST",
+    headers:{
+      "Content-Type":"application/json",
+      "Authorization":"Bearer "+token,
+      "x-api-key": apiKey
+    },
+    body:JSON.stringify(body)
+  });
+}
+
+// ================= API KEY =================
+async function generateKey(){
+  const res=await authFetch("/api/generate",{});
+  const data=await res.json();
+
+  apiKey=data.apiKey;
+  document.getElementById("keyBox").innerText=apiKey;
+}
+
+// ================= ENCRYPT =================
+async function encrypt(){
+  const text=document.getElementById("encInput").value;
+
+  const res=await authFetch("/api/encrypt",{text});
+  const data=await res.json();
+
+  document.getElementById("encOut").innerText=data.encrypted||data.message;
+}
+
+// ================= DECRYPT =================
+async function decrypt(){
+  const encrypted=document.getElementById("decInput").value;
+
+  const res=await authFetch("/api/decrypt",{encrypted});
+  const data=await res.json();
+
+  document.getElementById("decOut").innerText=data.decrypted||data.message;
+}
+
+// ================= COPY / CLEAR =================
+function copy(id){
+  navigator.clipboard.writeText(document.getElementById(id).innerText);
+}
+function clearBox(id){
+  document.getElementById(id).innerText="";
+}
+
+// ================= ADMIN =================
+async function createUser(){
+  const email=document.getElementById("newEmail").value;
+  const password=document.getElementById("newPass").value;
+
+  await authFetch("/api/register",{email,password});
+  alert("User created");
+  loadUsers();
+}
+
+async function loadUsers(){
+  const res = await fetch(API+"/api/admin/users", {
+    headers: { "Authorization": "Bearer "+token }
+  });
+  const data = await res.json();
+  const userList = document.getElementById("userList");
+  userList.innerHTML = "";
+  data.forEach(u=>{
+    const div = document.createElement("div");
+    div.className = "user-item";
+    div.innerHTML = `
+      <span>${u.email} | Permitted: ${u.permitted}</span>
+      <span>
+        <button class="permitBtn" onclick="togglePermit('${u._id}', true)">Permit</button>
+        <button class="blockBtn" onclick="togglePermit('${u._id}', false)">Block</button>
+      </span>
+    `;
+    userList.appendChild(div);
+  });
+}
+
+async function togglePermit(userId, permit){
+  const res = await fetch(API+`/api/reset-password/${userId}`, {
+    method:"PATCH",
+    headers:{
+      "Authorization":"Bearer "+token,
+      "Content-Type":"application/json"
+    },
+    body: JSON.stringify({ password: "default123", permitted: permit })
+  });
+  await res.json();
+  loadUsers();
+}
+</script>
+
+</body>
+</html>
